@@ -4,6 +4,7 @@ import com.tencuchay.valorindicator.ValorIndicator;
 import com.tencuchay.valorindicator.config.ValorConfig;
 import com.tencuchay.valorindicator.network.IndicatorPacket;
 import com.tencuchay.valorindicator.network.ValorNetwork;
+import com.mojang.logging.LogUtils;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
@@ -11,6 +12,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingHealEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
@@ -20,6 +23,9 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.registries.ForgeRegistries;
 
+import org.slf4j.Logger;
+
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -35,14 +41,16 @@ import java.util.Map;
 @Mod.EventBusSubscriber(modid = ValorIndicator.MOD_ID)
 public final class ServerEvents {
 
+    private static final Logger LOGGER = LogUtils.getLogger();
+
     /**
-     * valor_items writes the game time of its last critical hit into the target's persistent data
+     * valor_cns writes the game time of its last critical hit into the target's persistent data
      * under this key (a long). If it equals the current game time, this hit was a crit.
      */
     private static final String VALOR_CRIT_KEY = "ValorLastCritTick";
 
     /**
-     * valor_items shield: when the shield blocks damage it writes how much (float, summed over hits in the
+     * valor_cns shield: when the shield blocks damage it writes how much (float, summed over hits in the
      * same tick) and the game time (long) into the victim's persistent data. True damage and other
      * bypass sources skip the shield, so nothing is written for them.
      */
@@ -57,46 +65,108 @@ public final class ServerEvents {
     /** When a hit has both a shield part and a health part, the health part is shown this much higher. */
     private static final double OVERFLOW_LIFT = 0.45;
 
-    // Absorption hearts before the hit, so damage soaked up by them is still shown.
-    private static int hurtEntityId = -1;
-    private static float absorptionBefore = 0f;
+    /**
+     * What the victim had just before this hit: absorption hearts and the base value of the two valor_cns
+     * shields. Shields are attributes that the hit lowers, so what they blocked is the difference
+     * before / after. One entry per victim, valid only for the tick it was taken in.
+     */
+    private record Snapshot(long tick, LivingEntity victim, DamageSource source,
+                            float absorption, double shield, double magicShield) {}
 
-    // valor_items:magic_shield (base value) before the hit. The shield is an attribute that the hit
-    // lowers, so what it blocked is the difference before / after.
-    private static double magicShieldBefore = 0.0;
+    private static final Map<Integer, Snapshot> SNAPSHOTS = new HashMap<>();
 
     private ServerEvents() {}
 
+    // The earliest point of a hit, before anything (valor_cns included) changes the victim.
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onLivingAttack(LivingAttackEvent event) {
+        LivingEntity victim = event.getEntity();
+        if (victim.level().isClientSide()) return;
+        takeSnapshot(victim, event.getSource(), true);
+    }
+
+    // Fallback for damage that skips the attack event: only used when no snapshot was taken this tick.
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onLivingHurt(LivingHurtEvent event) {
         LivingEntity victim = event.getEntity();
         if (victim.level().isClientSide()) return;
-
-        hurtEntityId = victim.getId();
-        absorptionBefore = victim.getAbsorptionAmount();
-        magicShieldBefore = magicShieldBase(victim);
+        takeSnapshot(victim, event.getSource(), false);
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
+    // receiveCanceled: if a shield soaks up the whole hit, the event may be cancelled; the shield part must still show.
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
     public static void onLivingDamage(LivingDamageEvent event) {
         LivingEntity victim = event.getEntity();
         if (victim.level().isClientSide()) return;
 
-        float health = event.getAmount(); // what went into health (plus vanilla absorption hearts below)
-        float magicShield = 0f; // part of this hit that the magic shield blocked
-        if (hurtEntityId == victim.getId()) {
-            float absorbed = absorptionBefore - victim.getAbsorptionAmount();
-            if (absorbed > 0f) health += absorbed;
-            magicShield = (float) Math.max(0.0, magicShieldBefore - magicShieldBase(victim));
-        }
-        hurtEntityId = -1;
+        // A cancelled event does no damage to health.
+        float health = event.isCanceled() ? 0f : event.getAmount();
+        float shield = 0f;
+        float magicShield = 0f;
 
-        // Always read it (even for hits we skip below) so the per-tick bookkeeping stays in sync.
-        float shield = shieldAbsorbedByThisHit(victim);
+        Snapshot before = SNAPSHOTS.remove(victim.getId());
+        if (before != null && before.tick() == victim.level().getGameTime()) {
+            float absorbed = before.absorption() - victim.getAbsorptionAmount();
+            if (!event.isCanceled() && absorbed > 0f) health += absorbed; // vanilla absorption hearts
+            shield = (float) Math.max(0.0, before.shield() - attributeBase(victim, "shield"));
+            magicShield = (float) Math.max(0.0, before.magicShield() - attributeBase(victim, "magic_shield"));
+        }
+
+        // The marks valor_cns writes into the victim's data. The normal shield and the magic shield write to
+        // the SAME marks, so they cannot tell the two apart: only used when the attributes showed nothing.
+        // (Always read, even for hits skipped below, so the per-tick bookkeeping stays in sync.)
+        float marked = shieldAbsorbedByThisHit(victim);
+        if (!(shield > 0f) && !(magicShield > 0f)) {
+            shield = marked;
+        }
+
+        if (ValorConfig.debugLog()) {
+            LOGGER.info("[valor_indicator] {} hit by {} ({}): event amount={} cancelled={} | snapshot={} | "
+                            + "shield now={} magic shield now={} | marks absorbed={} | result: health={} shield={} magic={}",
+                    victim.getName().getString(), event.getSource().getEntity(), damageTypeId(event.getSource()),
+                    event.getAmount(), event.isCanceled(), before,
+                    attributeBase(victim, "shield"), attributeBase(victim, "magic_shield"), marked,
+                    health, shield, magicShield);
+        }
 
         if (!(health > 0f) && !(shield > 0f) && !(magicShield > 0f)) return; // also filters NaN
 
-        DamageSource source = event.getSource();
+        dispatch(victim, event.getSource(), shield, magicShield, health);
+    }
+
+    /**
+     * A shield on something that is not a player can soak up a whole hit before the damage event, by setting the
+     * hurt amount to 0 or by cancelling: then there is no damage event at all. Such hits are picked up here, at
+     * the end of the tick, from the snapshot that nothing used: what the shield lost is what it took.
+     */
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || SNAPSHOTS.isEmpty()) return;
+
+        for (Snapshot snapshot : new ArrayList<>(SNAPSHOTS.values())) {
+            reportBlockedHit(snapshot);
+        }
+        SNAPSHOTS.clear();
+    }
+
+    private static void reportBlockedHit(Snapshot snapshot) {
+        LivingEntity victim = snapshot.victim();
+        if (victim instanceof ServerPlayer) return; // players: handled in the damage event
+
+        float shield = (float) Math.max(0.0, snapshot.shield() - attributeBase(victim, "shield"));
+        float magicShield = (float) Math.max(0.0, snapshot.magicShield() - attributeBase(victim, "magic_shield"));
+        if (!(shield > 0f) && !(magicShield > 0f)) return;
+
+        if (ValorConfig.debugLog()) {
+            LOGGER.info("[valor_indicator] {} hit by {} never reached the damage event: shield took {} / magic shield took {}",
+                    victim.getName().getString(), snapshot.source().getEntity(), shield, magicShield);
+        }
+        dispatch(victim, snapshot.source(), shield, magicShield, 0f);
+    }
+
+    /** Sends one hit to the players who should see it. */
+    private static void dispatch(LivingEntity victim, DamageSource source,
+                                 float shield, float magicShield, float health) {
         boolean crit = wasValorCrit(victim);
         String typeId = damageTypeId(source);
 
@@ -156,9 +226,23 @@ public final class ServerEvents {
         }
     }
 
-    /** Base value of valor_items:magic_shield, or 0 when the attribute (or the mod) is not there. */
-    private static double magicShieldBase(LivingEntity entity) {
-        ResourceLocation id = new ResourceLocation("valor_items", "magic_shield");
+    private static void takeSnapshot(LivingEntity victim, DamageSource source, boolean overwrite) {
+        long now = victim.level().getGameTime();
+        Snapshot old = SNAPSHOTS.get(victim.getId());
+        if (old != null && old.tick() == now) {
+            if (!overwrite) return;
+            // An earlier hit this tick never reached the damage event: report it before it is replaced.
+            reportBlockedHit(old);
+        }
+
+        if (SNAPSHOTS.size() > 512) SNAPSHOTS.clear();
+        SNAPSHOTS.put(victim.getId(), new Snapshot(now, victim, source, victim.getAbsorptionAmount(),
+                attributeBase(victim, "shield"), attributeBase(victim, "magic_shield")));
+    }
+
+    /** Base value of a valor_cns attribute, or 0 when the attribute (or the mod) is not there. */
+    private static double attributeBase(LivingEntity entity, String path) {
+        ResourceLocation id = new ResourceLocation("valor_cns", path);
         if (!ForgeRegistries.ATTRIBUTES.containsKey(id)) return 0.0;
         AttributeInstance instance = entity.getAttribute(ForgeRegistries.ATTRIBUTES.getValue(id));
         return instance != null ? instance.getBaseValue() : 0.0;
@@ -170,7 +254,7 @@ public final class ServerEvents {
                 && data.getLong(VALOR_CRIT_KEY) == victim.level().getGameTime();
     }
 
-    /** How much of the current hit the valor_items shield took (0 when it took nothing). */
+    /** How much of the current hit the valor_cns shield took (0 when it took nothing). */
     private static float shieldAbsorbedByThisHit(LivingEntity victim) {
         CompoundTag data = victim.getPersistentData();
         long now = victim.level().getGameTime();

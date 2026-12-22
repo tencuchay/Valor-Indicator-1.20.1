@@ -21,7 +21,7 @@ import java.util.Set;
 public final class ValorConfig {
     public static final ForgeConfigSpec SPEC;
 
-    /** Pseudo damage type used for the part of a hit that the valor_items shield absorbed. */
+    /** Pseudo damage type used for the part of a hit that the valor_cns shield absorbed. */
     public static final String SHIELD_TYPE = "valor_indicator:shield";
     /** Same for the part that the magic shield absorbed. */
     public static final String MAGIC_SHIELD_TYPE = "valor_indicator:magic_shield";
@@ -31,6 +31,7 @@ public final class ValorConfig {
     public static final ForgeConfigSpec.IntValue LIFETIME_TICKS;
     public static final ForgeConfigSpec.DoubleValue MIN_AMOUNT;
     public static final ForgeConfigSpec.IntValue MAX_INDICATORS;
+    public static final ForgeConfigSpec.BooleanValue DEBUG_LOG;
 
     public static final ForgeConfigSpec.DoubleValue BASE_SCALE;
     public static final ForgeConfigSpec.DoubleValue CRIT_SCALE;
@@ -75,6 +76,7 @@ public final class ValorConfig {
             "minecraft:indirect_magic=#E53DFD",
             "minecraft:dragon_breath=#E53DFD",
             "minecraft:sonic_boom=#E53DFD",
+            "valor_cns:skill_magic=#E53DFD",
             // wither
             "minecraft:wither=#8C8CA8",
             "minecraft:wither_skull=#8C8CA8",
@@ -97,7 +99,12 @@ public final class ValorConfig {
             "minecraft:starve=#8BC34A",
             // void / kill
             "minecraft:out_of_world=#FF3366",
-            "minecraft:generic_kill=#FF3366"
+            "minecraft:generic_kill=#FF3366",
+            // true damage (valor_cns)
+            "valor_cns:true_damage=#FFFFFF",
+            // true damage of skills (valor_cns); valor_cns:skill_physical needs no line: it uses defaultDamageColor
+            "valor_cns:skill_true=#FFFFFF",
+            "valor_cns:demon_state_basic=#FFFFFF"
     );
 
     private static final List<String> DEFAULT_CRIT_GRADIENT_LIST = List.of(
@@ -107,7 +114,8 @@ public final class ValorConfig {
             "minecraft:magic=#7E31EA,top,50",
             "minecraft:indirect_magic=#7E31EA,top,50",
             "minecraft:dragon_breath=#7E31EA,top,50",
-            "minecraft:sonic_boom=#7E31EA,top,50"
+            "minecraft:sonic_boom=#7E31EA,top,50",
+            "valor_cns:skill_magic=#7E31EA,top,50"
     );
 
     private static final List<String> DEFAULT_CRIT_ICON_GRADIENT_LIST = List.of(
@@ -115,7 +123,8 @@ public final class ValorConfig {
             "minecraft:magic=#7E31EA,top,80",
             "minecraft:indirect_magic=#7E31EA,top,80",
             "minecraft:dragon_breath=#7E31EA,top,80",
-            "minecraft:sonic_boom=#7E31EA,top,80"
+            "minecraft:sonic_boom=#7E31EA,top,80",
+            "valor_cns:skill_magic=#7E31EA,top,80"
     );
 
     static {
@@ -132,6 +141,8 @@ public final class ValorConfig {
                 .defineInRange("minAmount", 0.0D, 0.0D, 1000.0D);
         MAX_INDICATORS = b.comment("Max number of indicators alive at once (oldest are removed first).")
                 .defineInRange("maxIndicators", 150, 10, 1000);
+        DEBUG_LOG = b.comment("Write what the mod sees on every hit to the game log (for finding bugs).")
+                .define("debugLog", false);
         b.pop();
 
         b.comment("Size").push("scale");
@@ -168,8 +179,8 @@ public final class ValorConfig {
         b.comment("Critical hits").push("crit");
         CRIT_DAMAGE_TYPES = b.comment(
                         "Damage types that are shown as critical hits (bigger number + arrow), as damage type ids.",
-                        "Example: \"minecraft:on_fire\" or \"valor_items:true_damage\".",
-                        "Hits that valor_items marks as critical are always shown as crit too.")
+                        "Example: \"minecraft:on_fire\" or \"valor_cns:true_damage\".",
+                        "Hits that valor_cns marks as critical are always shown as crit too.")
                 .defineListAllowEmpty("critDamageTypes", List.of(), o -> o instanceof String s && !s.isBlank());
         CRIT_GRADIENTS = b.comment(
                         "Gradient for critical hits, as \"damage_type_id=#RRGGBB,top|bottom,percent\".",
@@ -208,6 +219,15 @@ public final class ValorConfig {
     private static volatile int magicShieldColor = 0xB77CC2;
 
     private ValorConfig() {}
+
+    /** False on a dedicated server, where this client config is never loaded. */
+    public static boolean debugLog() {
+        try {
+            return DEBUG_LOG.get();
+        } catch (IllegalStateException e) {
+            return false;
+        }
+    }
 
     public static int colorFor(String damageTypeId, boolean heal) {
         if (heal) return healColor;

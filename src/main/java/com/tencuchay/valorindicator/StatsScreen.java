@@ -47,24 +47,27 @@ public final class StatsScreen extends Screen {
     private static final Stat MAX_HEALTH = new Stat("max_health", () -> Attributes.MAX_HEALTH, 1, false, true);
     private static final Stat ARMOR = new Stat("armor", () -> Attributes.ARMOR, 1, false, true);
     private static final Stat ATTACK_SPEED = new Stat("attack_speed", () -> Attributes.ATTACK_SPEED, 10, true, false); // 4.0 -> 40%
-    private static final Stat CRIT_RATE = new Stat("crit_rate", () -> modded("valor_items", "crit_rate"), 100, true, false);
-    private static final Stat HEALTH_REGEN = new Stat("health_regen", () -> modded("valor_items", "health_regen"), 1, false, false);
-    private static final Stat ARMOR_PENETRATION_LETHALITY = new Stat("armor_penetration_lethality", () -> modded("valor_items", "armor_penetration_percent"), 100, true, false);
-    private static final Stat LIFESTEAL = new Stat("lifesteal", () -> modded("valor_items", "lifesteal"), 100, true, false);
+    private static final Stat CRIT_RATE = new Stat("crit_rate", () -> modded("valor_cns", "crit_rate"), 100, true, false);
+    private static final Stat HEALTH_REGEN = new Stat("health_regen", () -> modded("valor_cns", "health_regen"), 1, false, false);
+    private static final Stat ARMOR_PENETRATION_LETHALITY = new Stat("armor_penetration_lethality", () -> modded("valor_cns", "armor_penetration_percent"), 100, true, false);
+    private static final Stat LIFESTEAL = new Stat("lifesteal", () -> modded("valor_cns", "lifesteal"), 100, true, false);
 
-    private static final Stat MAGIC_POWER = new Stat("magic_power", () -> modded("valor_items", "magic_damage"), 1, false, true);
-    private static final Stat MAX_MANA = new Stat("max_mana", () -> modded("valor_items", "max_mana"), 1, false, true);
-    private static final Stat MAGIC_ARMOR = new Stat("magic_armor", () -> modded("valor_items", "magic_armor"), 1, false, true);
+    private static final Stat MAGIC_POWER = new Stat("magic_power", () -> modded("valor_cns", "magic_damage"), 1, false, true);
+    private static final Stat MAX_MANA = new Stat("max_mana", () -> modded("valor_cns", "max_mana"), 1, false, true);
+    private static final Stat MAGIC_ARMOR = new Stat("magic_armor", () -> modded("valor_cns", "magic_armor"), 1, false, true);
     private static final Stat MOVE_SPEED = new Stat("move_speed", () -> Attributes.MOVEMENT_SPEED, 1000, false, true); // 0.1 -> 100
-    private static final Stat CRIT_DAMAGE = new Stat("crit_damage", () -> modded("valor_items", "crit_damage"), 100, true, false);
-    private static final Stat MANA_REGEN = new Stat("mana_regen", () -> modded("valor_items", "mana_regen"), 1, false, false);
-    private static final Stat MAGIC_PENETRATION = new Stat("magic_penetration", () -> modded("valor_items", "magic_penetration"), 1, false, false);
-    private static final Stat MAGIC_LIFESTEAL = new Stat("magic_lifesteal", () -> modded("valor_items", "magic_lifesteal"), 100, true, false);
+    private static final Stat CRIT_DAMAGE = new Stat("crit_damage", () -> modded("valor_cns", "crit_damage"), 100, true, false);
+    private static final Stat MANA_REGEN = new Stat("mana_regen", () -> modded("valor_cns", "mana_regen"), 1, false, false);
+    private static final Stat MAGIC_PENETRATION = new Stat("magic_penetration", () -> modded("valor_cns", "magic_penetration_percent"), 100, true, false);
+    private static final Stat SCR = new Stat("scr", () -> modded("valor_cns", "scr"), 100, true, false);
+    private static final Stat DAMAGE_BONUS = new Stat("damage_bonus", () -> modded("valor_cns", "damage_bonus"), 100, true, false);
+    private static final Stat DAMAGE_REDUCTION = new Stat("damage_reduction", () -> modded("valor_cns", "damage_reduction"), 100, true, false);
+    private static final Stat MAGIC_LIFESTEAL = new Stat("magic_lifesteal", () -> modded("valor_cns", "magic_lifesteal"), 100, true, false);
 
     private static final List<Stat> COLUMN_1 = List.of(ATTACK, MAX_HEALTH, ARMOR, ATTACK_SPEED, CRIT_RATE, HEALTH_REGEN,
-            ARMOR_PENETRATION_LETHALITY, LIFESTEAL);
+            ARMOR_PENETRATION_LETHALITY, LIFESTEAL, SCR);
     private static final List<Stat> COLUMN_2 = List.of(MAGIC_POWER, MAX_MANA, MAGIC_ARMOR, MOVE_SPEED, CRIT_DAMAGE, MANA_REGEN,
-            MAGIC_PENETRATION, MAGIC_LIFESTEAL);
+            MAGIC_PENETRATION, MAGIC_LIFESTEAL, DAMAGE_BONUS, DAMAGE_REDUCTION);
 
     private static final int PANEL_WIDTH = 480;
     private static final int SIDE_WIDTH = 240;
@@ -418,7 +421,7 @@ public final class StatsScreen extends Screen {
 
         // 1. Check Claves Sancti specifically (including "infinite_crit_rate", "infinite_crit_damage", "gift_of_the_swift")
         if (lower.contains("infinite") || lower.contains("gift_of_the_swift") || lower.contains("claves_sancti")) {
-            Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("valor_items", "claves_sancti"));
+            Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("valor_cns", "claves_sancti"));
             ItemStack stack = item != null ? new ItemStack(item) : ItemStack.EMPTY;
             String itemName = item != null ? stack.getHoverName().getString() : "Thánh Kiếm";
             if (lower.contains("infinite")) {
@@ -432,7 +435,7 @@ public final class StatsScreen extends Screen {
             }
         }
 
-        // 2. Check known valor_items relics
+        // 2. Check known valor_cns relics
         String[] relics = {
                 "amulet_of_longevity", "blitz_blade", "death_sickle",
                 "devils_handshake", "fafnirs_talon", "fenrirs_fang", "gaias_standard",
@@ -442,7 +445,7 @@ public final class StatsScreen extends Screen {
         };
         for (String relicId : relics) {
             if (lower.contains(relicId)) {
-                Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("valor_items", relicId));
+                Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("valor_cns", relicId));
                 if (item != null) {
                     ItemStack stack = new ItemStack(item);
                     return new ModifierDisplay(stack.getHoverName().getString(), stack);
@@ -450,23 +453,23 @@ public final class StatsScreen extends Screen {
             }
         }
 
-        // 3. Passives and events in valor_items
+        // 3. Passives and events in valor_cns
         if (lower.contains("break")) {
-            Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("valor_items", "rankbreaker"));
+            Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("valor_cns", "rankbreaker"));
             ItemStack stack = item != null ? new ItemStack(item) : ItemStack.EMPTY;
             String itemName = item != null ? stack.getHoverName().getString() : "Thương Xuyên Phá";
             String name = itemName + " (" + Component.translatable("stat.valor_indicator.breakdown.break").getString() + ")";
             return new ModifierDisplay(name, stack);
         }
         if (lower.contains("wildwalk")) {
-            Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("valor_items", "rankbreaker"));
+            Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("valor_cns", "rankbreaker"));
             ItemStack stack = item != null ? new ItemStack(item) : ItemStack.EMPTY;
             String itemName = item != null ? stack.getHoverName().getString() : "Thương Xuyên Phá";
             String name = itemName + " (" + Component.translatable("stat.valor_indicator.breakdown.wildwalk").getString() + ")";
             return new ModifierDisplay(name, stack);
         }
         if (lower.contains("magic_guardian") || lower.contains("devils_bane")) {
-            Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("valor_items", "uriels_brand"));
+            Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("valor_cns", "uriels_brand"));
             ItemStack stack = item != null ? new ItemStack(item) : ItemStack.EMPTY;
             String itemName = item != null ? stack.getHoverName().getString() : "Gươm Uriel";
             String sub = lower.contains("magic_guardian")
@@ -514,7 +517,7 @@ public final class StatsScreen extends Screen {
         }
 
         // Fallback: Title Case
-        String clean = rawName.replace("valor_items:", "").replace('_', ' ').trim();
+        String clean = rawName.replace("valor_cns:", "").replace('_', ' ').trim();
         String[] words = clean.split("\\s+");
         StringBuilder sb = new StringBuilder();
         for (String w : words) {
@@ -605,9 +608,11 @@ public final class StatsScreen extends Screen {
     private static List<Segment> valueSegments(Stat stat, Player player) {
         List<Segment> out = new ArrayList<>();
 
-        if (stat == ARMOR_PENETRATION_LETHALITY) {
+        if (stat == ARMOR_PENETRATION_LETHALITY || stat == MAGIC_PENETRATION) {
+            // percent first, then the flat value: lethality for armor, plain magic penetration for magic armor
             AttributeInstance penetration = attributeInstance(player, stat.attribute().get());
-            AttributeInstance lethality = attributeInstance(player, modded("valor_items", "lethality"));
+            AttributeInstance lethality = attributeInstance(player,
+                    modded("valor_cns", stat == MAGIC_PENETRATION ? "magic_penetration" : "lethality"));
             double penetrationTotal = penetration != null ? penetration.getValue() : 0.0;
             double lethalityTotal = lethality != null ? lethality.getValue() : 0.0;
             boolean penetrationChanged = penetration != null && Math.abs(penetrationTotal - penetration.getBaseValue()) >= EPSILON;

@@ -55,10 +55,10 @@ public final class HealthBarHud {
     private static final int HP_SPRITE_U = 36, HP_SPRITE_V = 33;
     private static final int TICK_COLOR = 0x99000000;
     private static final int TICK_HEIGHT = 5;
-    // Shield (valor_items:shield), #C4C4C4 on average
+    // Shield (valor_cns:shield), #C4C4C4 on average
     private static final int SHIELD_TOP = 0xFFD0D0D0;
     private static final int SHIELD_BOTTOM = 0xFFB8B8B8;
-    // Magic shield (valor_items:magic_shield), #B77CC2 on average
+    // Magic shield (valor_cns:magic_shield), #B77CC2 on average
     private static final int MAGIC_SHIELD_TOP = 0xFFC48ED0;
     private static final int MAGIC_SHIELD_BOTTOM = 0xFFAA6AB4;
 
@@ -68,7 +68,7 @@ public final class HealthBarHud {
 
     // Weapon stacks (weapons_stack_hud.png, 128x128): while holding the weapon, the bar takes the place of the
     // mana strip. All three sprites are 90x3 and already have the 2 dividers drawn in (every 2 stacks).
-    private static final ResourceLocation STACK_WEAPON = new ResourceLocation("valor_weapons", "thunder_lord_fist");
+    private static final ResourceLocation STACK_WEAPON = new ResourceLocation("valor_cns", "thunder_lord_fist");
     private static final int MAX_STACKS = 6;
     private static final int STACK_U = 20;
     private static final int STACK_EMPTY_V = 5;     // dark empty bar
@@ -165,7 +165,7 @@ public final class HealthBarHud {
 
         // Mana strip, or the weapon stack bar in its place while the weapon is held.
         if (holdsStackWeapon(player)) {
-            int stacks = Mth.clamp(Math.round((float) attributeValue(player, "valor_weapons", "thunder_stacks")),
+            int stacks = Mth.clamp(Math.round((float) attributeValue(player, "valor_cns", "thunder_conductor_stacks")),
                     0, MAX_STACKS);
             drawStackBar(g, stacks);
         } else {
@@ -402,9 +402,9 @@ public final class HealthBarHud {
         }
     }
 
-    /** Value of a valor_items attribute, or 0 when the attribute (or the mod) is not there. */
+    /** Value of a valor_cns attribute, or 0 when the attribute (or the mod) is not there. */
     private static double attributeValue(Player player, String path) {
-        return attributeValue(player, "valor_items", path);
+        return attributeValue(player, "valor_cns", path);
     }
 
     /** Value of an attribute from any mod, or 0 when the attribute (or the mod) is not there. */

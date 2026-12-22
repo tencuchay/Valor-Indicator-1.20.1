@@ -41,5 +41,8 @@
   "stat.valor_indicator.breakdown.mod.level": "Player Level",
   "stat.valor_indicator.breakdown.mod.flame_wraith": "Flame Wraith",
   "stat.valor_indicator.breakdown.mod.winds_blessing": "Wind's Blessing",
-  "stat.valor_indicator.breakdown.mod.unknown": "Unknown"
+  "stat.valor_indicator.breakdown.mod.unknown": "Unknown",
+  "stat.valor_indicator.scr": "Cooldown Reduction",
+  "stat.valor_indicator.damage_bonus": "Damage Bonus",
+  "stat.valor_indicator.damage_reduction": "Damage Reduction"
 }
